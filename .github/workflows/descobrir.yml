@@ -1,0 +1,27 @@
+name: Descobrir Mercado Livre
+
+on:
+  workflow_dispatch:
+    inputs:
+      link_afiliado: https://meli.la/1B7Zj4T
+        description: "Seu link de afiliado (meli.la/...)"
+        required: false
+      link_lista:
+        description: "Link de uma lista pública ou página de produtos (opcional)"
+        required: false
+
+jobs:
+  descobrir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install requests
+      - name: Rodar diagnóstico
+        env:
+          LINK_AFILIADO: ${{ inputs.link_afiliado }}
+          LINK_LISTA: ${{ inputs.link_lista }}
+        run: python descobrir.py
