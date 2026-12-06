@@ -52,13 +52,18 @@ def id_de(url):
     return "MLB" + m.group(1) if m else None
 
 
-class _Ld(HTMLParser):
+class _Pag(HTMLParser):
     def __init__(self):
         super().__init__()
-        self.blocos, self._on = [], False
+        self.blocos, self.meta, self._on = [], {}, False
 
     def handle_starttag(self, tag, attrs):
-        if tag == "script" and dict(attrs).get("type") == "application/ld+json":
+        a = dict(attrs)
+        if tag == "meta":
+            k = a.get("property") or a.get("name") or a.get("itemprop")
+            if k and a.get("content"):
+                self.meta.setdefault(k, a["content"])
+        elif tag == "script" and a.get("type") == "application/ld+json":
             self._on = True
             self.blocos.append("")
 
@@ -71,9 +76,7 @@ class _Ld(HTMLParser):
             self.blocos[-1] += data
 
 
-def produtos_ld(texto):
-    ld = _Ld()
-    ld.feed(texto)
+def produtos_ld(ld):
     achados = []
 
     def visita(x):
@@ -107,6 +110,17 @@ def _cand(p):
             "link": link}
 
 
+def limpar_titulo(t):
+    t = html.unescape(t or "")
+    t = re.sub(r"\s*[-–—|]\s*R\$\s*[\d.,]+.*$", "", t)
+    return re.sub(r"\s*\|\s*Mercado Livre.*$", "", t).strip()
+
+
+def preco_do_texto(t):
+    m = re.search(r"R\$\s*([\d.]+),(\d{2})", t or "")
+    return num(m.group(1).replace(".", "") + "." + m.group(2)) if m else None
+
+
 def ler_pagina(url):
     """Lê uma página de produto: título, preço, preço 'antes' (se houver) e foto."""
     r = pegar(url)
@@ -115,56 +129,31 @@ def ler_pagina(url):
         return None
     if "charset" not in r.headers.get("content-type", "").lower():
         r.encoding = "utf-8"
-    achados = produtos_ld(r.text)
-    if not achados:
-        return None
-    c = _cand(achados[0])
-    c["link"] = r.url
-    c["id"] = c["id"] or id_de(r.url)
-    m = re.search(r"Antes:\s*(\d[\d.]*)\s*reais(?:\s*com\s*(\d+)\s*centavos)?", r.text)
-    if m:
-        c["original"] = num(m.group(1).replace(".", "") + "." + (m.group(2) or "0"))
-    return c
-
-
-def buscar_api(q, limite=30):
-    r = pegar(f"{API}/sites/MLB/search", params={"q": q, "limit": limite})
-    if r is None or r.status_code != 200:
-        print("API de busca indisponível:", getattr(r, "status_code", None))
-        return None
-    saida = []
-    for it in r.json().get("results", []):
-        saida.append({"id": it.get("id"), "titulo": it.get("title", ""),
-                      "preco": num(it.get("price")), "original": num(it.get("original_price")),
-                      "imagem": (it.get("thumbnail") or "").replace("http://", "https://"),
-                      "link": it.get("permalink", "")})
-    return saida
-
-
-def buscar_listagem(q, desc_min):
-    slug = re.sub(r"\s+", "-", q.strip().lower())
-    r = pegar(f"https://lista.mercadolivre.com.br/{slug}_Discount_{desc_min}-100_NoIndex_True")
-    if r is None or r.status_code != 200:
-        print("Listagem indisponível:", getattr(r, "status_code", None))
-        return []
-    return [_cand(p) for p in produtos_ld(r.text)]
+    pg = _Pag()
+    pg.feed(r.text)
+    achados = produtos_ld(pg)
+    c = _cand(achados[0]) if achados else {"id": None, "titulo": "", "preco": None,
+                                            "original": None, "imagem": "", "link": ""}
+    m = pg.meta
+    c["titulo"] = limpar_titulo(c["titulo"] or m.get("og:title"))
+    c["imagem"] = c["imagem"] or m.get("og:image", "")
+    c["preco"] = (c["preco"] or num(m.get("price") or m.get("product:price:amount"))
+                  or preco_do_texto(m.get("og:title")))
+    if not c["preco"]:
+        mm = re.search(r'"price"\s*:\s*"?([\d.]+)', r.text)
+        c["preco"] = num(mm.group(1)) if mm else None
+    c["link"], c["id"] = r.url, c["id"] or id_de(r.url)
+    mm = re.search(r"Antes:\s*(\d[\d.]*)\s*reais(?:\s*(?:com|con)\s*(\d+)\s*centavos)?", r.text)
+    if mm:
+        c["original"] = num(mm.group(1).replace(".", "") + "." + (mm.group(2) or "0"))
+    else:
+        mm = re.search(r'"original_price"\s*:\s*([\d.]+)', r.text)
+        c["original"] = num(mm.group(1)) if mm else None
+    return c if c["titulo"] else None
 
 
 def enriquecer(c):
-    """Completa preço, preço 'antes' e foto pelo item (API) ou pela página."""
-    if c.get("id"):
-        r = pegar(f"{API}/items/{c['id']}")
-        if r is not None and r.status_code == 200:
-            d = r.json()
-            c["preco"] = num(d.get("price")) or c.get("preco")
-            c["original"] = num(d.get("original_price")) or c.get("original")
-            c["link"] = d.get("permalink") or c.get("link")
-            fotos = d.get("pictures") or []
-            if fotos:
-                c["imagem"] = fotos[0].get("secure_url") or c.get("imagem")
-            if d.get("available_quantity") == 0:
-                c["preco"] = None
-            return c
+    """Completa preço, preço 'antes' e foto lendo a página do produto."""
     p = ler_pagina(c["link"]) if c.get("link") else None
     if p:
         c.update({k: v for k, v in p.items() if v})
