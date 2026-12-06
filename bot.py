@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
+import busca
 import ml
 
 RAIZ = pathlib.Path(__file__).parent
@@ -56,27 +57,23 @@ def melhor(cfg, h, params):
     if not params:
         print("Sem parâmetros de afiliado: não posto ofertas automáticas.")
         return None
-    palavras = random.sample(cfg["palavras"], k=min(3, len(cfg["palavras"])))
-    candidatos = []
-    for q in palavras:
-        achados = ml.buscar_api(q)
-        if achados is None:
-            achados = ml.buscar_listagem(q, cfg["desconto_minimo"])
-        candidatos += [c for c in achados if c.get("id") and c["id"] not in h]
-    candidatos = list({c["id"]: c for c in candidatos}.values())
-    random.shuffle(candidatos)
+    palavras = random.sample(cfg["palavras"], k=min(2, len(cfg["palavras"])))
+    achados = busca.candidatos(palavras, cfg["desconto_minimo"])
+    unicos = list({c["id"]: c for c in achados if c["id"] not in h}.values())
+    random.shuffle(unicos)
     boas = []
-    for c in candidatos[:25]:
-        if c.get("original") is None:
-            c = ml.enriquecer(c)
+    for c in unicos[:20]:
+        fonte = c["fonte"]
+        c = ml.enriquecer(c)
         if not c.get("preco") or c["preco"] > cfg["preco_maximo"]:
             continue
         orig = c.get("original")
         desc = round((1 - c["preco"] / orig) * 100) if orig and orig > c["preco"] else 0
-        if desc >= cfg["desconto_minimo"] or (cfg["permitir_sem_desconto"] and not orig):
+        confia = fonte == "ofertas" and cfg.get("aceitar_ofertas_ml", True)
+        if desc >= cfg["desconto_minimo"] or (confia and not orig):
             c["desc"] = desc
             boas.append(c)
-    print(f"{len(candidatos)} candidatos, {len(boas)} com desconto suficiente")
+    print(f"{len(unicos)} produtos analisados, {len(boas)} servem")
     if not boas:
         return None
     c = max(boas, key=lambda x: x["desc"])
