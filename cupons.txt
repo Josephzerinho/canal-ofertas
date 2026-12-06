@@ -1,0 +1,2 @@
+# Um cupom por linha:  CODIGO;descrição;AAAA-MM-DD (a data é opcional)
+# Exemplo:  PRIMEIRA10;R$ 10 OFF acima de R$ 99;2026-12-31
