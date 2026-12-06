@@ -1,0 +1,8 @@
+{
+  "palavras": ["air fryer", "fone bluetooth", "organizador cozinha", "kit potes", "luminaria led",
+               "mochila", "caixa de som bluetooth", "smartwatch", "panela antiaderente",
+               "ventilador", "carregador turbo", "garrafa termica", "lencol casal", "tenis masculino"],
+  "desconto_minimo": 25,
+  "preco_maximo": 300,
+  "permitir_sem_desconto": false
+}
