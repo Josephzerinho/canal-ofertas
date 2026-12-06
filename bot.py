@@ -29,15 +29,15 @@ def historico():
 
 
 def cupons():
-    """Linhas de cupons.txt:  CODIGO;descrição;AAAA-MM-DD (data opcional)."""
+    """Linhas de cupons.txt:  CODIGO;descrição;AAAA-MM-DD;link  (só as 2 primeiras são obrigatórias)."""
     saida = []
     for linha in ler("cupons.txt").splitlines():
-        p = [x.strip() for x in linha.split(";")]
-        if len(p) < 2 or linha.strip().startswith("#"):
+        p = [x.strip() for x in linha.split(";")] + ["", "", ""]
+        if linha.strip().startswith("#") or not (p[0] or p[3]):
             continue
-        if len(p) > 2 and p[2] and p[2] < str(HOJE):
+        if p[2] and p[2] < str(HOJE):
             continue
-        saida.append((p[0], p[1]))
+        saida.append((p[0].replace("-", "") and p[0], p[1], p[3]))
     return saida[:2]
 
 
@@ -86,18 +86,27 @@ def reais(v):
 
 
 def legenda(c, cps):
-    titulo = html.escape(c["titulo"][:90])
-    linhas = [f"🔥 <b>{titulo}</b>", ""]
+    e = html.escape
+    linhas = [f"🔥 {e(c['titulo'][:120])}", ""]
     if c.get("preco"):
-        preco = f"💰 <b>{reais(c['preco'])}</b>"
         if c.get("original") and c["original"] > c["preco"]:
             pct = round((1 - c["preco"] / c["original"]) * 100)
-            preco += f"  (de {reais(c['original'])} • -{pct}%)"
-        linhas.append(preco)
-    for codigo, desc in cps:
-        linhas.append(f"🎟 Cupom <code>{html.escape(codigo)}</code>: {html.escape(desc)}")
-    linhas += ["", f'👉 <a href="{c["post"]}">Ver oferta</a>', "",
-               "<i>(Anúncio) Preço e estoque podem mudar.</i>"]
+            linhas.append(f"💵 De {reais(c['original'])} por {reais(c['preco'])} (-{pct}%)")
+        else:
+            linhas.append(f"💵 Por {reais(c['preco'])}")
+        linhas.append("")
+    for codigo, desc, link in cps:
+        if link and not codigo and not desc:
+            linhas.append("🎟 Resgate o cupom aqui:")
+        else:
+            cab = "🎟 Cupom" + (f" {e(desc)}" if desc else "")
+            linhas.append(cab + (f": <code>{e(codigo)}</code>" if codigo else ""))
+            if link:
+                linhas.append("Resgate o cupom aqui:")
+        if link:
+            linhas.append(e(link))
+        linhas.append("")
+    linhas += ["Link do Produto:", e(c["post"]), "", "(Anúncio)"]
     return "\n".join(linhas)[:1000]
 
 
