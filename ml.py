@@ -11,7 +11,7 @@ UA = {"User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 "
                     "(KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36",
       "Accept-Language": "pt-BR,pt;q=0.9"}
 API = "https://api.mercadolibre.com"
-ID_ML = re.compile(r"MLB-?(\d{6,})")
+ID_ML = re.compile(r"(MLBU?)-?(\d{6,})")
 
 
 def pegar(url, **kw):
@@ -49,7 +49,7 @@ def num(x):
 
 def id_de(url):
     m = ID_ML.search(url or "")
-    return "MLB" + m.group(1) if m else None
+    return m.group(1) + m.group(2) if m else None
 
 
 class _Pag(HTMLParser):
@@ -143,6 +143,8 @@ def ler_pagina(url):
         mm = re.search(r'"price"\s*:\s*"?([\d.]+)', r.text)
         c["preco"] = num(mm.group(1)) if mm else None
     c["link"], c["id"] = r.url, c["id"] or id_de(r.url)
+    desc = (achados[0].get("description") if achados else "") or m.get("og:description") or ""
+    c["descricao"] = re.sub(r"\s+", " ", html.unescape(str(desc))).strip()[:800]
     mm = re.search(r"Antes:\s*(\d[\d.]*)\s*reais(?:\s*(?:com|con)\s*(\d+)\s*centavos)?", r.text)
     if mm:
         c["original"] = num(mm.group(1).replace(".", "") + "." + (mm.group(2) or "0"))
