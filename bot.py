@@ -1,5 +1,4 @@
 """Canal de ofertas: acha produtos com desconto, junta o cupom do dia e posta no Telegram."""
-import html
 import json
 import os
 import pathlib
@@ -11,6 +10,7 @@ import requests
 
 import busca
 import ml
+import texto
 
 RAIZ = pathlib.Path(__file__).parent
 HIST = RAIZ / "historico.json"
@@ -65,9 +65,10 @@ def melhor(cfg, h, params):
     for c in unicos[:20]:
         fonte = c["fonte"]
         c = ml.enriquecer(c)
+        orig = c.get("original")
+        print(f"  [{fonte}] {c.get('titulo', '')[:45]!r} preço={c.get('preco')} antes={orig}")
         if not c.get("preco") or c["preco"] > cfg["preco_maximo"]:
             continue
-        orig = c.get("original")
         desc = round((1 - c["preco"] / orig) * 100) if orig and orig > c["preco"] else 0
         confia = fonte == "ofertas" and cfg.get("aceitar_ofertas_ml", True)
         if desc >= cfg["desconto_minimo"] or (confia and not orig):
@@ -81,53 +82,22 @@ def melhor(cfg, h, params):
     return c
 
 
-def reais(v):
-    return "R$ " + f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-
-
-def legenda(c, cps):
-    e = html.escape
-    linhas = [f"🔥 {e(c['titulo'][:120])}", ""]
-    if c.get("preco"):
-        if c.get("original") and c["original"] > c["preco"]:
-            pct = round((1 - c["preco"] / c["original"]) * 100)
-            linhas.append(f"💵 De {reais(c['original'])} por {reais(c['preco'])} (-{pct}%)")
-        else:
-            linhas.append(f"💵 Por {reais(c['preco'])}")
-        linhas.append("")
-    for codigo, desc, link in cps:
-        if link and not codigo and not desc:
-            linhas.append("🎟 Resgate o cupom aqui:")
-        else:
-            cab = "🎟 Cupom" + (f" {e(desc)}" if desc else "")
-            linhas.append(cab + (f": <code>{e(codigo)}</code>" if codigo else ""))
-            if link:
-                linhas.append("Resgate o cupom aqui:")
-        if link:
-            linhas.append(e(link))
-        linhas.append("")
-    linhas += ["Link do Produto:", e(c["post"]), "", "(Anúncio)"]
-    return "\n".join(linhas)[:1000]
-
-
-def postar(c, texto):
+def postar(c, legenda):
     token, canal = os.getenv("TELEGRAM_BOT_TOKEN", ""), os.getenv("TELEGRAM_CANAL", "")
     if not canal.startswith("@") and not canal.lstrip("-").isdigit():
         canal = "@" + canal
     base = f"https://api.telegram.org/bot{token}"
-    botao = {"inline_keyboard": [[{"text": "🛒 Ver oferta", "url": c["post"]}]]}
     fotos = [c.get("imagem", "")]
     if fotos[0].endswith("-I.jpg"):
         fotos.insert(0, fotos[0][:-6] + "-O.jpg")
     for foto in [f for f in fotos if f.startswith("http")]:
         d = requests.post(base + "/sendPhoto", timeout=30, json={
-            "chat_id": canal, "photo": foto, "caption": texto, "parse_mode": "HTML",
-            "reply_markup": botao}).json()
+            "chat_id": canal, "photo": foto, "caption": legenda, "parse_mode": "HTML"}).json()
         if d.get("ok"):
             return True
         print("Foto recusada:", d.get("description"))
     d = requests.post(base + "/sendMessage", timeout=30, json={
-        "chat_id": canal, "text": texto, "parse_mode": "HTML", "reply_markup": botao}).json()
+        "chat_id": canal, "text": legenda, "parse_mode": "HTML"}).json()
     if not d.get("ok"):
         print("Telegram recusou:", d.get("description"))
     return bool(d.get("ok"))
@@ -144,7 +114,8 @@ def main():
         print("Nada para postar agora.")
         return
     print("Postando:", c["titulo"][:60], "|", c.get("preco"), "| id", c["chave"])
-    if postar(c, legenda(c, cupons())):
+    gancho, destaques = texto.escrever(c["titulo"], c.get("descricao", ""))
+    if postar(c, texto.legenda(c, cupons(), gancho, destaques)):
         h[c["chave"]] = str(HOJE)
         HIST.write_text(json.dumps(h, ensure_ascii=False, indent=1), encoding="utf-8")
         print("Postado.")
