@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 import requests
 
 import busca
+import entrada
 import ml
 import texto
 
@@ -54,6 +55,9 @@ def fila(h):
 
 
 def melhor(cfg, h, params):
+    if not cfg.get("busca_automatica", False):
+        print("Busca automática desligada (o Mercado Livre bloqueia a leitura pelo GitHub).")
+        return None
     if not params:
         print("Sem parâmetros de afiliado: não posto ofertas automáticas.")
         return None
@@ -105,6 +109,7 @@ def postar(c, legenda):
 
 def main():
     cfg = json.loads(ler("config.json"))
+    entrada.coletar()
     h = historico()
     c = fila(h)
     if c is None:
