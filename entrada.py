@@ -39,10 +39,13 @@ def coletar():
     dono, fila = _ler("dono.txt"), (RAIZ / "fila.txt").read_text(encoding="utf-8") \
         if (RAIZ / "fila.txt").exists() else ""
     novos, proximo = [], offset
+    print(f"Entrada: {len(d.get('result', []))} mensagem(ns) nova(s) no bot; "
+          f"dono {'definido' if dono else 'ainda não definido'}")
     for u in d.get("result", []):
         proximo = max(proximo, u["update_id"] + 1)
         m = u.get("message") or {}
         if m.get("chat", {}).get("type") != "private":
+            print("  ignorada: não veio de conversa privada com o bot")
             continue
         quem = str(m.get("from", {}).get("id", ""))
         texto = m.get("text") or m.get("caption") or ""
@@ -53,6 +56,7 @@ def coletar():
                        "Compartilhar no app do Mercado Livre) e eu coloco na fila de postagem.")
             continue
         if not dono or quem != dono:
+            print("  ignorada: o dono ainda não mandou /start, ou não é o dono")
             continue
         links = [x.rstrip(".,)") for x in LINK.findall(texto)]
         achou = [x for x in dict.fromkeys(links) if x not in fila and x not in novos]
