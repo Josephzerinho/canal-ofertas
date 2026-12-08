@@ -117,8 +117,16 @@ def limpar_titulo(t):
 
 
 def preco_do_texto(t):
-    m = re.search(r"R\$\s*([\d.]+),(\d{2})", t or "")
-    return num(m.group(1).replace(".", "") + "." + m.group(2)) if m else None
+    m = re.search(r"R\$\s*(\d[\d.]*)(?:,(\d{2}))?", t or "")
+    return num(m.group(1).replace(".", "") + "." + (m.group(2) or "0")) if m else None
+
+
+ANTES = re.compile(r"Antes:\s*(\d[\d.]*)\s*reais(?:\s*(?:com|con)\s*(\d+)\s*centavos)?")
+AGORA = re.compile(r"Agora:\s*(\d[\d.]*)\s*reais(?:\s*(?:com|con)\s*(\d+)\s*centavos)?")
+
+
+def _reais(m):
+    return num(m.group(1).replace(".", "") + "." + (m.group(2) or "0"))
 
 
 def ler_pagina(url):
@@ -137,20 +145,27 @@ def ler_pagina(url):
     m = pg.meta
     c["titulo"] = limpar_titulo(c["titulo"] or m.get("og:title"))
     c["imagem"] = c["imagem"] or m.get("og:image", "")
-    c["preco"] = (c["preco"] or num(m.get("price") or m.get("product:price:amount"))
-                  or preco_do_texto(m.get("og:title")))
-    if not c["preco"]:
-        mm = re.search(r'"price"\s*:\s*"?([\d.]+)', r.text)
-        c["preco"] = num(mm.group(1)) if mm else None
+    ld_preco = c["preco"]
+    og_preco = preco_do_texto(m.get("og:title"))
+    meta_preco = num(m.get("price") or m.get("product:price:amount"))
     c["link"], c["id"] = r.url, c["id"] or id_de(r.url)
     desc = (achados[0].get("description") if achados else "") or m.get("og:description") or ""
     c["descricao"] = re.sub(r"\s+", " ", html.unescape(str(desc))).strip()[:800]
-    mm = re.search(r"Antes:\s*(\d[\d.]*)\s*reais(?:\s*(?:com|con)\s*(\d+)\s*centavos)?", r.text)
-    if mm:
-        c["original"] = num(mm.group(1).replace(".", "") + "." + (mm.group(2) or "0"))
-    else:
-        mm = re.search(r'"original_price"\s*:\s*([\d.]+)', r.text)
-        c["original"] = num(mm.group(1)) if mm else None
+    # "Antes" e "Agora" do mesmo bloco de preço = preço do produto principal da página
+    antes = agora = None
+    a = ANTES.search(r.text)
+    if a:
+        antes = _reais(a)
+        g = AGORA.search(r.text, max(0, a.start() - 800), a.end() + 800)
+        agora = _reais(g) if g else None
+    preco = agora or og_preco or meta_preco or ld_preco
+    if not preco:
+        mm = re.search(r'"price"\s*:\s*"?([\d.]+)', r.text)
+        preco = num(mm.group(1)) if mm else None
+    c["preco"] = preco
+    concorda = bool(og_preco and (not ld_preco or abs(ld_preco - og_preco) <= 0.01 * og_preco))
+    c["original"] = antes if antes and preco and antes > preco and (agora or concorda) else None
+    print(f"  [preço] agora={agora} og={og_preco} ld={ld_preco} antes={antes} -> usei {preco}")
     return c if c["titulo"] else None
 
 
