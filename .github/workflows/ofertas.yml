@@ -1,4 +1,3 @@
-
 name: Postar Ofertas
 
 on:
@@ -28,11 +27,11 @@ jobs:
           TELEGRAM_CANAL: ${{ secrets.TELEGRAM_CANAL }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python bot.py
-      - name: Guardar o historico
+      - name: Guardar fila e historico
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add historico.json || true
-          git commit -m "historico" || echo "nada novo"
+          git add -A
+          git commit -m "fila e historico" || echo "nada novo"
           git pull --rebase || true
           git push || true
