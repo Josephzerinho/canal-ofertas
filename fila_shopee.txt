@@ -1,3 +1,4 @@
 # Fila manual Shopee: um produto por linha, formato titulo|preco|original|link
 # Ex.: Caneca Misturadora Automática|33.88|121.0|https://shopee.com.br/product/...
 # O bot preenche este arquivo a partir da DM (link + título + De:/Por:). Não cole aqui links de outros afiliados.
+Caneca Misturadora Automática Elétrica USB 380ml|33.88|121.0|https://shopee.com.br/product/1232299933/54850610196
