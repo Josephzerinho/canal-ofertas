@@ -11,6 +11,7 @@ import requests
 import busca
 import entrada
 import ml
+import shopee
 import texto
 
 RAIZ = pathlib.Path(__file__).parent
@@ -46,11 +47,44 @@ def fila(h):
     for linha in ler("fila.txt").splitlines():
         link = linha.strip()
         if link.startswith("http") and link not in h:
+            if shopee.eh_link_shopee(link):
+                c = shopee.ler_pagina(link)
+                if c and not c.get("parcial"):
+                    c["chave"], c["post"] = link, link
+                    return c
+                print("Shopee sem leitura automática; a aguardar dados manuais:", link)
+                continue
             c = ml.ler_pagina(link)
             if c:
                 c["chave"], c["post"] = link, link
                 return c
             print("Não consegui ler o item da fila:", link)
+    return None
+
+
+def fila_shopee(h):
+    """Fila manual Shopee: linhas 'titulo|preco|original|link' em fila_shopee.txt."""
+    for linha in ler("fila_shopee.txt").splitlines():
+        if not linha.strip() or linha.lstrip().startswith("#"):
+            continue
+        p = [x.strip() for x in linha.split("|")]
+        if len(p) != 4:
+            print("Linha inválida em fila_shopee.txt:", linha[:80])
+            continue
+        titulo, preco, original, link = p
+        if link in h:
+            continue
+        try:
+            preco_f = float(preco)
+            orig_f = float(original) if original else None
+        except ValueError:
+            print("Linha inválida em fila_shopee.txt (preço):", linha[:80])
+            continue
+        c = {"id": link, "titulo": titulo, "preco": preco_f,
+             "original": orig_f, "imagem": "", "link": link,
+             "descricao": "", "parcial": False}
+        c["chave"], c["post"] = link, link
+        return c
     return None
 
 
@@ -113,6 +147,8 @@ def main():
     h = historico()
     c = fila(h)
     if c is None:
+        c = fila_shopee(h)
+    if c is None:
         semente = ler("afiliado.txt").strip()
         c = melhor(cfg, h, ml.afiliado_params(semente) if semente else {})
     if c is None:
@@ -130,3 +166,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    
