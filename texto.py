@@ -1,4 +1,19 @@
-"""Texto do post: gancho e destaques (Gemini) e legenda no padrão do canal."""
+"""Texto do post: gancho e destaques (Gemini) e legenda no padrão do canal.
+
+VERSÃO 2 (10/12/2026) — o que mudou em relação à v1:
+- GANCHO FALLBACK LOCAL: se o Gemini falhar ou não houver
+  GEMINI_API_KEY, escrever() agora usa gancho_local() em vez de
+  devolver o post sem gancho (só título + preço, genérico).
+  O gancho local NÃO inventa característica do produto e NÃO
+  cita preço: é uma frase neutra de achadinho, escolhida de
+  forma determinística a partir do título. Se há desconto
+  verificado (original > preço), o gancho pode falar de
+  desconto — nunca de um benefício que não foi confirmado.
+- O resto (prompt do Gemini, formato da legenda) não mudou.
+
+Nenhum token, senha ou ID real está neste arquivo.
+"""
+import hashlib
 import html
 import json
 import os
@@ -9,13 +24,44 @@ import requests
 MODELOS = [m for m in (os.getenv("GEMINI_MODELO"), "gemini-3.5-flash-lite",
                        "gemini-3.8-flash", "gemini-3.5-flash") if m]
 
+# Ganchos locais: frases neutras, sem inventar característica do
+# produto e sem citar preço. Só falam de desconto quando o desconto
+# foi verificado (original > preço, passado pelo bot).
+_GANCHOS_COM_DESCONTO = [
+    "OLHA ESSE DESCONTO 👀",
+    "ACHADINHO COM DESCONTO DE VERDADE 🔥",
+    "ESSE AQUI TÁ SAINDO MAIS BARATO 👀",
+]
+_GANCHOS_SEM_DESCONTO = [
+    "ACHADINHO QUE VALE CONFERIR 👀",
+    "OLHA ESSE ACHADO PRA SUA CASA 🏠",
+    "PRA QUEM TAVA PROCURANDO UM DESSES",
+]
+
+
+def gancho_local(titulo, preco=None, original=None):
+    """Gancho fallback, sem Gemini e sem inventar nada.
+
+    Devolve (gancho, []) — sem destaques, porque destaque só pode
+    vir de uma característica confirmada do anúncio.
+    """
+    try:
+        tem_desconto = (original is not None and preco is not None
+                        and float(original) > float(preco) > 0)
+    except (TypeError, ValueError):
+        tem_desconto = False
+    lista = _GANCHOS_COM_DESCONTO if tem_desconto else _GANCHOS_SEM_DESCONTO
+    indice = int(hashlib.md5(str(titulo or "").encode("utf-8")).hexdigest(), 16) % len(lista)
+    return lista[indice], []
+
 
 def escrever(titulo, descricao=""):
-    """Devolve (gancho, destaques). Se o Gemini falhar, o post sai sem eles."""
+    """Devolve (gancho, destaques). Se o Gemini falhar, usa o
+    gancho local — o post nunca mais sai só título + preço."""
     chave = os.getenv("GEMINI_API_KEY", "").strip()
     if not chave:
-        print("Sem GEMINI_API_KEY: post sem gancho.")
-        return "", []
+        print("Sem GEMINI_API_KEY: usando gancho local.")
+        return gancho_local(titulo)
     prompt = f"""Você escreve posts de canal de ofertas no Telegram, no Brasil.
 PRODUTO: {titulo}
 INFORMAÇÕES DO ANÚNCIO: {descricao or 'não informado'}
@@ -43,8 +89,8 @@ REGRAS: não invente nada, não cite preço, sem promessa de cura, saúde ou res
             except Exception as e:
                 print(f"Gancho {modelo} falhou:", type(e).__name__)
                 break
-    print("Gancho indisponível: post sem gancho.")
-    return "", []
+    print("Gancho indisponível: usando gancho local.")
+    return gancho_local(titulo)
 
 
 def reais(v):
